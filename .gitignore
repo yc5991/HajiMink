@@ -20,3 +20,15 @@ test-results/
 *.key
 tunnel-token
 coverage/
+playwright-report/
+blob-report/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.zip
+*.7z
+*.tmp
+*.orig
+*.rej

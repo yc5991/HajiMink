@@ -166,10 +166,12 @@ export async function buildApp(config: GatewayConfig, options: { adapter?: Harne
   type ClientAuth = { ownerSessionHash?: string; deviceSessionHash?: string; accessExpiresAt?: number };
   type StreamClient = ClientAuth & { thread?: string; harness: string; pageLimit: number; alive: boolean; lastHeartbeatAt?: number };
   type CliClient = ClientAuth & { alive: boolean; starting: boolean; terminal?: Awaited<ReturnType<CliSpawn>> };
+  const ACCESS_EXPIRED_REASON = '访问令牌已过期，请重新连接';
   const clients = new Map<WebSocket, StreamClient>();
   const terminals = new Map<WebSocket, CliClient>();
   const sessionStillValid = (client: ClientAuth) => config.mode !== 'owner' || !!((client.ownerSessionHash && ownerAuth.validSessionHash(client.ownerSessionHash)) || (client.deviceSessionHash && devices.validSessionHash(client.deviceSessionHash)));
-  const cliSessionStillValid = (client: ClientAuth) => sessionStillValid(client) && (config.mode !== 'access' || (!!client.accessExpiresAt && Date.now() < client.accessExpiresAt));
+  const accessExpired = (client: ClientAuth) => config.mode === 'access' && !(!!client.accessExpiresAt && Date.now() < client.accessExpiresAt);
+  const cliSessionStillValid = (client: ClientAuth) => sessionStillValid(client) && !accessExpired(client);
   const revokeTerminal = (socket: WebSocket, client: CliClient) => { try { client.terminal?.kill(); } catch {} client.terminal = undefined; socket.terminate(); };
   const onRevoked = (hash?: string) => {
     if (!hash) devices.revokeAll();
@@ -183,6 +185,10 @@ export async function buildApp(config: GatewayConfig, options: { adapter?: Harne
   ownerAuth.on('revoked', onRevoked); devices.on('revoked', onDeviceRevoked);
   const emit = (socket: WebSocket, value: unknown) => {
     if (socket.readyState !== 1) return;
+    // Access JWTs can expire between heartbeat ticks; never push data over a
+    // connection whose short-lived authorization has already lapsed.
+    const client = clients.get(socket);
+    if (client && accessExpired(client)) { socket.close(1008, ACCESS_EXPIRED_REASON); return; }
     if (socket.bufferedAmount > 2 * 1024 * 1024) { socket.close(1013, '请重新连接'); return; }
     socket.send(JSON.stringify(value));
   };
@@ -290,6 +296,7 @@ export async function buildApp(config: GatewayConfig, options: { adapter?: Harne
       try {
         const client = clients.get(socket); if (!client) return;
         if (!sessionStillValid(client)) { socket.close(1008, '请重新登录'); return; }
+        if (accessExpired(client)) { socket.close(1008, ACCESS_EXPIRED_REASON); return; }
         const input = JSON.parse(data.toString());
         if (input?.type === 'heartbeat-ping') {
           const message = z.object({ type: z.literal('heartbeat-ping'), nonce: z.string().regex(LIVE_HEARTBEAT_NONCE) }).strict().parse(input);
@@ -355,6 +362,7 @@ export async function buildApp(config: GatewayConfig, options: { adapter?: Harne
   });
   const heartbeat = setInterval(() => { for (const [socket, client] of clients) {
     if (!sessionStillValid(client)) socket.close(1008, '请重新登录');
+    else if (accessExpired(client)) socket.close(1008, ACCESS_EXPIRED_REASON);
     else if (socket.readyState === 1) {
       // This is a connection owned by this gateway, never an OS process.
       // Application traffic also proves the inbound side works when an
