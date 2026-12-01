@@ -1,0 +1,67 @@
+name: Windows release candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Require a release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne 'tag' -or $env:GITHUB_REF_NAME -notmatch '^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$') {
+            throw 'Run this workflow on a release tag such as v0.2.2.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.19.0
+          cache: npm
+      - name: Match package version to tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME.TrimStart('v') -ne $version) {
+            throw "Release tag and package.json version differ."
+          }
+      - run: npm ci
+      - run: npm run check:release
+      - run: npm test
+      - run: npm run package:desktop:win
+      - run: npm run check:desktop-release -- output/hajimink-desktop-build/win-unpacked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HajiMink-win-x64
+          if-no-files-found: error
+          path: |
+            output/hajimink-desktop-build/*.exe
+            output/hajimink-desktop-build/*.zip
+            output/hajimink-desktop-build/SHA256SUMS.txt
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HajiMink-win-x64
+          path: release
+      - name: Open a draft release with validated packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.exe release/*.zip release/SHA256SUMS.txt \
+            --verify-tag --draft --generate-notes

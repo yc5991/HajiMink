@@ -1,12 +1,23 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { FastifyInstance } from 'fastify';
 import { AppError } from './errors.js';
 import type { OwnerAuth, OwnerSetupConfig } from './owner-auth.js';
 import type { DeviceAuth } from './device-auth.js';
 import type { StreamDiagnostic } from './stream-diagnostic.js';
-export interface GatewayConfig { mode: 'local' | 'access' | 'owner'; port: number; publicOrigin: string; accessIssuer?: string; accessAudience?: string; allowedEmail?: string; dataDir: string; ownerSetup?: OwnerSetupConfig; }
+export interface GatewayConfig { mode: 'local' | 'access' | 'owner'; port: number; publicOrigin: string; accessIssuer?: string; accessAudience?: string; allowedEmail?: string; dataDir: string; ownerSetup?: OwnerSetupConfig; trustedLoginProxyAddresses?: string[]; }
+function canonicalIp(address: string) {
+  return isIP(address) === 6 ? new URL('http://[' + address + ']').hostname.slice(1, -1) : address;
+}
+export function loginRateLimitAddress(peer: string, header: string | string[] | undefined, trusted?: string[]) {
+  if (!trusted?.some(address => canonicalIp(address) === canonicalIp(peer))) return peer;
+  if (typeof header !== 'string' || header.includes('%') || !isIP(header)) return peer;
+  return canonicalIp(header);
+}
 export function validateConfig(config: GatewayConfig) {
+  const trusted = config.trustedLoginProxyAddresses;
+  if (trusted !== undefined && (!Array.isArray(trusted) || trusted.some(ip => typeof ip !== 'string' || ip.includes('%') || !isIP(ip)))) throw new Error('trustedLoginProxyAddresses 需要填写直接代理的 IP 地址');
   if (!['local', 'access', 'owner'].includes(config.mode)) throw new Error('mode 必须为 local、access 或 owner');
   if (config.mode === 'access') {
     if (!config.accessIssuer || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/?$/.test(config.accessIssuer) || !config.accessAudience || !config.allowedEmail) throw new Error('Access 模式需要真实的 accessIssuer、accessAudience 和 allowedEmail');
