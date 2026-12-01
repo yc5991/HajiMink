@@ -1,5 +1,11 @@
 # HajiMink · 哈基米 AI 工作台
 
+[English](README.en.md)
+
+![在 HajiMink 浏览器工作台中查看示例会话、搜索记录和切换模型](docs/diagrams/workspace-demo.gif)
+
+动图截自 Windows 上的浏览器操作测试，会话和模型名称使用测试数据。
+
 把本机 Agent 桌面应用里的项目和会话带到浏览器，方便在电脑、平板和手机上继续工作
 
 HajiMink 的 Agent Control 网关面向个人使用，网页与桌面共用原会话标识，任务执行和审批权限由原桌面应用管理
@@ -13,6 +19,8 @@ HajiMink 的 Agent Control 网关面向个人使用，网页与桌面共用原�
 ### 下载和启动
 
 从 [GitHub Releases](https://github.com/yc5991/HajiMink/releases/latest) 下载 Windows x64 压缩包，解压后运行 `HajiMink.exe`。首次使用请在设置中启动本机网关；远程访问需要自行配置支持 HTTPS 和 WebSocket 的隧道。
+
+维护者可从 Actions 在版本标签上手动运行 `Windows release candidate`。构建通过后，安装程序、ZIP 和 SHA-256 校验清单会进入 GitHub 发布草稿，供测试和审阅。
 
 关闭远程访问后，本机工作台仍直连本机网关。程序只能停止由 HajiMink 管理的 NATAPP，其他隧道和端口转发需要自行关闭。
 
@@ -134,6 +142,8 @@ if (-not (Test-Path .local/runtime/config.json)) { Copy-Item config.example.json
 开发时分别运行 `npm run dev` 和 `npm run dev:ui`，打开 `http://localhost:5173`，开发数据保存在 `.local/dev`
 
 ## 3 使用边界
+
+登录限流默认按直接连接的 IP 计数。经 Cloudflare Tunnel 访问且该入口会覆盖 `CF-Connecting-IP` 时，可在网关配置文件的 `trustedLoginProxyAddresses` 数组里列出直接代理的 IP。启用前先确认同一来源地址的其他进程不能把自填请求头传到网关。该设置只用于登录限流。网关仍按直接连接判断本机访问权限。
 
 网页发送消息会继续原会话，停止和审批绑定具体会话与轮次
 

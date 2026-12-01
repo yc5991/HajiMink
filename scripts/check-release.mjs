@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const forbiddenParts = new Set(['.local', '.git', 'node_modules', 'dist', 'dist-next', 'dist-server', 'dist-server-next', 'output', 'coverage', 'test-results']);
-const extensions = new Set(['.ts', '.tsx', '.mjs', '.cjs', '.js', '.css', '.json', '.md', '.yml', '.yaml', '.svg', '.mmd', '.ps1', '.cs', '.html', '.png', '.ico']);
+const extensions = new Set(['.ts', '.tsx', '.mjs', '.cjs', '.js', '.css', '.json', '.md', '.yml', '.yaml', '.svg', '.mmd', '.ps1', '.cs', '.html', '.png', '.gif', '.ico']);
 const rootFiles = new Set(['LICENSE', '.editorconfig', '.gitignore', '.gitattributes']);
 function relative(value) {
   if (typeof value !== 'string' || !value || value.includes('\\') || path.posix.isAbsolute(value) || path.win32.isAbsolute(value) || value.split('/').some(p => !p || p === '.' || p === '..')) throw new Error('Invalid release manifest path');
@@ -71,7 +71,7 @@ export function inspectRelease(root, { privateMarkers = [] } = {}) {
     if (!extensions.has(path.extname(rel).toLowerCase()) && !rootFiles.has(rel)) issues.push(`${rel}: unsupported source file type`);
     const bytes = fs.readFileSync(path.join(root, rel));
     if (bytes.length > 2 * 1024 * 1024) issues.push(`${rel}: source file is larger than 2 MiB`);
-    if (['.png', '.ico'].includes(path.extname(rel).toLowerCase())) continue;
+    if (['.png', '.gif', '.ico'].includes(path.extname(rel).toLowerCase())) continue;
     if (bytes.includes(0)) { issues.push(`${rel}: unexpected binary content`); continue; }
     issues.push(...inspectText(rel, bytes.toString('utf8'), { privateMarkers }));
   }

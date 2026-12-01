@@ -4,7 +4,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simp
 import { z } from 'zod';
 import { AppError } from './errors.js';
 import { OwnerAuth, type OwnerSession } from './owner-auth.js';
-import { authNonceName, cookieValue, deviceCookieName, ownerCookieName, ownerSetupCookieName, type GatewayConfig } from './security.js';
+import { authNonceName, cookieValue, deviceCookieName, loginRateLimitAddress, ownerCookieName, ownerSetupCookieName, type GatewayConfig } from './security.js';
 import { DeviceAuth, type DeviceSession } from './device-auth.js';
 
 const password = z.string().min(1).max(1024);
@@ -24,7 +24,7 @@ export async function installAuthRoutes(app: FastifyInstance, config: GatewayCon
   };
   // Provider-supplied client-IP headers are untrusted unless a future adapter
   // authenticates their source. A shared limiter is safer than spoofable limits.
-  const client = (request: FastifyRequest) => request.ip;
+  const client = (request: FastifyRequest) => loginRateLimitAddress(request.ip, request.headers['cf-connecting-ip'], config.trustedLoginProxyAddresses);
   const setSession = (request: FastifyRequest, reply: FastifyReply, issued: ReturnType<OwnerAuth['issueSession']>, clearSetup = false) => {
     const cookie = `${ownerCookieName(cookieConfig(request))}=${issued.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${issued.maxAge}${secureFor(request)}`;
     reply.header('Set-Cookie', clearSetup ? [cookie, `${ownerSetupCookieName()}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Secure`] : cookie);
