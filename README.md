@@ -1,5 +1,7 @@
 # HajiMink · 哈基米 AI 工作台
 
+[![CI](https://github.com/yc5991/HajiMink/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yc5991/HajiMink/actions/workflows/ci.yml)
+
 [English](README.en.md)
 
 ![在 HajiMink 浏览器工作台中查看示例会话、搜索记录和切换模型](docs/diagrams/workspace-demo.gif)
